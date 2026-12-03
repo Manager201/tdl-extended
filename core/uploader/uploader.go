@@ -10,8 +10,10 @@ import (
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
 	"github.com/samber/lo"
+	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/iyear/tdl/core/logctx"
 	"github.com/iyear/tdl/core/util/fsutil"
 )
 
@@ -177,8 +179,16 @@ func (u *Uploader) buildMedia(ctx context.Context, elem Elem, inAlbum bool) (med
 	}
 
 	doc := message.UploadedDocument(f, caption).MIME(info.mime).Filename(file.Name())
-	// upload thumbnail (see thumb.go)
-	doc = attachThumb(ctx, u.opts.Client, elem, doc)
+	// The known size lets gotd upload the thumbnail as a regular InputFile.
+	if thumb, ok := elem.Thumb(); ok {
+		thumbFile, err := uploader.NewUploader(u.opts.Client).
+			Upload(ctx, uploader.NewUpload(thumb.Name(), thumb, thumb.Size()))
+		if err != nil {
+			logctx.From(ctx).Warn("upload thumbnail", zap.String("thumb", thumb.Name()), zap.Error(err))
+		} else {
+			doc = doc.Thumb(thumbFile)
+		}
+	}
 
 	switch info.kind {
 	case mediaVideo:
