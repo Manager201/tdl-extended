@@ -105,8 +105,6 @@ func makeThumbs(files []*File, dir string) {
 		return
 	}
 
-	fmt.Println("Making thumbnails...")
-
 	// --thumb: your own image, used for every video (optional)
 	customImage := ""
 	if imagePath := strings.Trim(strings.TrimSpace(ThumbImage), `"`); imagePath != "" {

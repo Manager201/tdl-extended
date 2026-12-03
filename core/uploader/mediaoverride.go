@@ -13,9 +13,12 @@ func (m MediaInfo) IsVideo() bool {
 	return m.kind == mediaVideo
 }
 
+// mediaForceFile is a document that Telegram must not turn into a video.
+const mediaForceFile mediaKind = 100
+
 // AsFile returns a copy that will be sent as a plain file (document).
 func (m MediaInfo) AsFile() MediaInfo {
-	m.kind = mediaDocument
+	m.kind = mediaForceFile
 	m.duration, m.width, m.height = 0, 0, 0
 	return m
 }

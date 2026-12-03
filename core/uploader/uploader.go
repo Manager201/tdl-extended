@@ -204,7 +204,7 @@ func (u *Uploader) buildMedia(ctx context.Context, elem Elem, inAlbum bool) (med
 		return doc.Audio().Title(fsutil.GetNameWithoutExt(file.Name())), nil
 	default:
 		// Keep Telegram from detecting another media type in a document album.
-		return doc.ForceFile(inAlbum), nil
+		return doc.ForceFile(inAlbum || info.kind == mediaForceFile), nil
 	}
 }
 
