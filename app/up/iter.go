@@ -163,6 +163,7 @@ func (i *iter) next(ctx context.Context, cur *File) (_ *iterElem, rerr error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "inspect %s", cur.File)
 	}
+	media = forceMedia(media, cur.File)
 	env := exprEnv(cur)
 	env.MIME = media.MIME()
 

@@ -11,6 +11,14 @@ import (
 	"github.com/iyear/tdl/pkg/consts"
 )
 
+// Set by the --thumb and --thumb-at flags (registered in cmd/up.go).
+var (
+	// ThumbImage is a JPG/PNG used as the thumbnail for every video.
+	ThumbImage string
+	// ThumbAt is the time of the video frame to use: 90, 01:30 or 00:01:30.
+	ThumbAt string
+)
+
 // Only these file types get an automatic thumbnail.
 var thumbVideoExts = map[string]struct{}{
 	".mp4":  {},
@@ -22,6 +30,55 @@ var thumbVideoExts = map[string]struct{}{
 // maxThumbSecond is where the thumbnail frame is taken (1.5 minutes).
 // Shorter videos use their middle instead.
 const maxThumbSecond = 90
+
+// Images bigger than this (on the long side) are scaled down a little.
+// Smaller images are left as they are.
+const maxImageSide = 1280
+
+// parseTimestamp reads "90", "01:30" or "00:01:30" and returns seconds.
+func parseTimestamp(text string) (float64, error) {
+	parts := strings.Split(strings.TrimSpace(text), ":")
+	if len(parts) > 3 {
+		return 0, fmt.Errorf("bad time %q (use seconds, mm:ss or hh:mm:ss)", text)
+	}
+
+	total := 0.0
+	for _, p := range parts {
+		v, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || v < 0 {
+			return 0, fmt.Errorf("bad time %q (use seconds, mm:ss or hh:mm:ss)", text)
+		}
+		total = total*60 + v
+	}
+	return total, nil
+}
+
+// prepareImage converts any image (JPG, PNG, ...) to a JPEG in dir.
+// Only images bigger than maxImageSide are scaled down; the rest is untouched.
+func prepareImage(src, dir string) (string, error) {
+	if _, err := os.Stat(src); err != nil {
+		return "", fmt.Errorf("file not found")
+	}
+
+	out := filepath.Join(dir, "custom.jpg")
+	scale := fmt.Sprintf(
+		"scale=w='min(%d,iw)':h='min(%d,ih)':force_original_aspect_ratio=decrease",
+		maxImageSide, maxImageSide,
+	)
+
+	cmd := exec.Command(
+		"ffmpeg", "-y",
+		"-i", src,
+		"-frames:v", "1",
+		"-vf", scale,
+		"-q:v", "3",
+		out,
+	)
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("ffmpeg could not read it as an image")
+	}
+	return out, nil
+}
 
 // videoDuration asks ffprobe for the video length in seconds.
 func videoDuration(path string) (float64, error) {
@@ -49,6 +106,30 @@ func makeThumbs(files []*File, dir string) {
 
 	fmt.Println("Making thumbnails...")
 
+	// --thumb: your own image, used for every video (optional)
+	customImage := ""
+	if imagePath := strings.Trim(strings.TrimSpace(ThumbImage), `"`); imagePath != "" {
+		if img, err := prepareImage(imagePath, dir); err != nil {
+			fmt.Printf("--thumb %q could not be used (%v): making frames from the videos instead\n",
+				imagePath, err)
+		} else {
+			customImage = img
+			if strings.TrimSpace(ThumbAt) != "" {
+				fmt.Println("--thumb and --thumb-at were both given: using the image, ignoring --thumb-at")
+			}
+		}
+	}
+
+	// --thumb-at: a fixed time for the video frame (optional)
+	fixedAt := -1.0
+	if text := strings.TrimSpace(ThumbAt); text != "" && customImage == "" {
+		if sec, err := parseTimestamp(text); err != nil {
+			fmt.Printf("--thumb-at ignored: %v\n", err)
+		} else {
+			fixedAt = sec
+		}
+	}
+
 	for i, f := range files {
 		// a manual .thumb file next to the video always wins
 		if f.Thumb != "" {
@@ -64,13 +145,25 @@ func makeThumbs(files []*File, dir string) {
 			continue
 		}
 
-		// pick the frame: 90s in, or the middle of a shorter video
+		// your own image (--thumb) is used for every video
+		if customImage != "" {
+			f.Thumb = customImage
+			continue
+		}
+
+		// pick the frame: your time (--thumb-at), otherwise 90s in,
+		// or the middle of a shorter video
 		at := 1.0
 		if dur, err := videoDuration(f.File); err == nil && dur > 0 {
 			at = dur / 2
 			if at > maxThumbSecond {
 				at = maxThumbSecond
 			}
+			if fixedAt >= 0 && fixedAt < dur {
+				at = fixedAt
+			}
+		} else if fixedAt >= 0 {
+			at = fixedAt
 		}
 
 		out := filepath.Join(dir, fmt.Sprintf("%d.jpg", i))
