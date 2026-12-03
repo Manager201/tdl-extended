@@ -68,6 +68,7 @@ func Run(ctx context.Context, c *telegram.Client, kvd storage.Storage, opts Opti
 	}
 
 	color.Blue("Files count: %d", len(files))
+	defer autoThumbs(files)()
 
 	pool := dcpool.NewPool(c,
 		int64(viper.GetInt(consts.FlagPoolSize)),
