@@ -7,6 +7,9 @@ import (
 	"github.com/gotd/td/telegram/message"
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
+	"go.uber.org/zap"
+
+	"github.com/iyear/tdl/core/logctx"
 )
 
 // attachThumb uploads the element's thumbnail (if it has one) and attaches it
@@ -28,11 +31,13 @@ func attachThumb(
 
 	data, err := io.ReadAll(thumb)
 	if err != nil {
+		logctx.From(ctx).Warn("read thumbnail", zap.Error(err))
 		return doc
 	}
 
 	thumbFile, err := uploader.NewUploader(client).FromBytes(ctx, "thumb.jpg", data)
 	if err != nil {
+		logctx.From(ctx).Warn("upload thumbnail", zap.Error(err))
 		return doc
 	}
 
