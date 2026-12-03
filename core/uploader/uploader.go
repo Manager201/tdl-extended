@@ -108,9 +108,11 @@ func (u *Uploader) upload(ctx context.Context, elems []Elem) error {
 		return err
 	}
 
-	if _, err = u.sender(elem).Media(ctx, media); err != nil {
+	updates, err := u.sender(elem).Media(ctx, media)
+	if err != nil {
 		return errors.Wrap(err, "send message")
 	}
+	recordSent(updates, elem.Thread())
 
 	return nil
 }
@@ -127,10 +129,11 @@ func (u *Uploader) uploadGroup(ctx context.Context, elems []Elem) error {
 		media = append(media, m)
 	}
 
-	_, err := u.sender(elems[0]).Album(ctx, media[0], media[1:]...)
+	updates, err := u.sender(elems[0]).Album(ctx, media[0], media[1:]...)
 	if err != nil {
 		return errors.Wrap(err, "send album")
 	}
+	recordSent(updates, elems[0].Thread())
 
 	return nil
 }

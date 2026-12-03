@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/iyear/tdl/core/uploader"
 	"github.com/iyear/tdl/pkg/consts"
 )
 
@@ -190,11 +191,24 @@ func makeThumbs(files []*File, dir string) {
 // deletes them again. It is meant to be used as a single line in up.go:
 //
 //	defer autoThumbs(files)()
+//
+// When everything has finished (after the progress bars are gone), the
+// returned function also prints one plain line for every file that was sent:
+//
+//	Uploaded: chat_id=-1001234567890 message_id=456 topic_id=113
 func autoThumbs(files []*File) func() {
 	dir, err := os.MkdirTemp("", "tdl-thumbs-")
-	if err != nil {
-		return func() {}
+	if err == nil {
+		makeThumbs(files, dir)
 	}
-	makeThumbs(files, dir)
-	return func() { _ = os.RemoveAll(dir) }
+
+	return func() {
+		for _, s := range uploader.TakeSent() {
+			fmt.Printf("Uploaded: chat_id=%d message_id=%d topic_id=%d\n",
+				s.ChatID, s.MessageID, s.TopicID)
+		}
+		if err == nil {
+			_ = os.RemoveAll(dir)
+		}
+	}
 }
